@@ -7,15 +7,15 @@ const Physics = (() => {
 
   /* Hull sections, joined stern to bow. len/w/d are metres; full: 0.15 = boxy bottom, 0.7 = sharp V. */
   const SECTIONS = {
-    transom: { name: 'Transom stern', end: 'stern', len: 3, w: 6, d: 2.2, full: .36, rail: 1.3, note: 'Flat, simple back' },
+    transom: { name: 'Flat stern', end: 'stern', len: 3, w: 6, d: 2.2, full: .36, rail: 1.3, note: 'Flat, simple back' },
     round:   { name: 'Round stern', end: 'stern', len: 3, w: 6, d: 2.2, full: .4, rail: 1.2, note: 'Tapers in, less drag' },
     gallery: { name: 'Gallery stern', end: 'stern', len: 4, w: 7.5, d: 3, full: .3, rail: 2.1, note: 'Tall, with cabin windows' },
-    mid:     { name: 'Midship frame', len: 3, w: 6, d: 2.2, full: .33, rail: 1, note: 'The standard section' },
+    mid:     { name: 'Middle section', len: 3, w: 6, d: 2.2, full: .33, rail: 1, note: 'The standard section' },
     gun:     { name: 'Gun section', len: 3, w: 7, d: 2.8, full: .28, rail: 1.1, extra: 5, fire: 4, note: 'Two gun ports a side' },
     cargo:   { name: 'Cargo section', len: 3, w: 7.5, d: 3.2, full: .18, rail: 1, note: 'Boxy, floats the most' },
-    vee:     { name: 'Racing section', len: 3, w: 5, d: 2.4, full: .62, rail: .8, note: 'Sharp V, fast but tender' },
-    sharp:   { name: 'Clipper bow', end: 'bow', len: 4.5, w: 6, d: 2.2, full: .42, rail: 1.5, note: 'Long and raked' },
-    bluff:   { name: 'Bluff bow', end: 'bow', len: 3.5, w: 7, d: 2.8, full: .33, rail: 1.7, note: 'Round and roomy' },
+    vee:     { name: 'Racing section', len: 3, w: 5, d: 2.4, full: .62, rail: .8, note: 'Sharp V, fast but tippy' },
+    sharp:   { name: 'Clipper bow', end: 'bow', len: 4.5, w: 6, d: 2.2, full: .42, rail: 1.5, note: 'Long and pointed' },
+    bluff:   { name: 'Round bow', end: 'bow', len: 3.5, w: 7, d: 2.8, full: .33, rail: 1.7, note: 'Round and roomy' },
     ram:     { name: 'Ram bow', end: 'bow', len: 4.5, w: 6, d: 2.4, full: .4, rail: 1.4, extra: 2.5, note: 'Iron beak at the waterline' }
   };
   const TAPER = {

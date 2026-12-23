@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Pirate shipyard</title>
-<meta name="claude:search" content="Pirate ship design tool on a full-screen blueprint. Drag hull sections, decks, masts, sails and fittings from an expandable side bar and they snap into a detailed see-through 3D ship with ribs, planks and rigging. It works out weight, balance and buoyancy, and floats the design in calm or stormy water. White technical linework on blue; a boat builder, ship editor and stability simulator.">
+<meta name="claude:search" content="Pirate ship design tool on a full-screen blueprint. Drag hull sections, decks, masts, sails and fittings from an expandable side bar and they snap into a detailed see-through 3D ship with ribs, planks and rigging. It works out weight, balance and buoyancy, and floats the design in calm or stormy water. A step-by-step guide explains each part first, then unlocks everything. White linework on a blue sheet with clean white panels; a boat builder, ship editor and stability simulator.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <nav id="rail" aria-label="Piece groups"></nav>
-<aside id="drawer" aria-label="Pieces"><header><h2 id="gname"></h2><button id="fold" aria-label="Close the pieces bar">Close</button></header><div id="list"></div></aside>
+<aside id="drawer" aria-label="Pieces"><header><h2 id="gname"></h2><button id="fold" aria-label="Close the pieces bar">Close</button></header><div id="lesson" hidden><div id="prog" aria-hidden="true"></div><p id="say"></p></div><div id="list"></div><footer id="steps" hidden><button id="back">Back</button><button id="next" class="hot">Next</button></footer></aside>
 
 <main id="sheet">
   <canvas id="gl" tabindex="0" aria-label="Ship blueprint. Click a piece to select it. Arrow keys move it, R turns it, Delete removes it."></canvas>
@@ -18,14 +18,15 @@
   <div id="bar">
     <input id="shipname" aria-label="Ship name" maxlength="28" autocomplete="off">
     <div class="seg" id="views" role="group" aria-label="View"><button data-v="3d">3D</button><button data-v="side">Side</button><button data-v="top">Top</button><button data-v="front">Front</button></div>
-    <div class="seg" id="looks" role="group" aria-label="Look"><button data-v="frame">Frame</button><button data-v="built">Built</button></div>
-    <div class="seg" id="seas" role="group" aria-label="Water"><button data-v="dock">Dock</button><button data-v="calm">Float</button><button data-v="storm">Storm</button></div>
-    <div class="end"><button id="undo" class="icon" aria-label="Undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 5L4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3"/></svg></button><button id="redo" class="icon" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="M15 5l5 5-5 5M20 10H10a6 6 0 0 0 0 12h3"/></svg></button><button id="openfleet">Ships</button></div>
+    <div class="seg" id="looks" role="group" aria-label="Look"><button data-v="frame">Blueprint</button><button data-v="built">Built</button></div>
+    <div class="end"><button id="undo" class="icon" aria-label="Undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 5L4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3"/></svg></button><button id="redo" class="icon" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="M15 5l5 5-5 5M20 10H10a6 6 0 0 0 0 12h3"/></svg></button><button id="guide">Guide</button><button id="openfleet">Ships</button></div>
   </div>
   <section id="edit" aria-label="Selected piece"></section>
   <section id="block" aria-label="Balance">
-    <button id="more" aria-expanded="true"><span id="verdict" role="status"><b></b><span></span></span></button>
-    <div id="data"><svg id="bubble" viewBox="-60 -60 120 120" role="img" aria-label="Weight centre against the balance point"></svg><dl id="figures"></dl></div>
+    <p id="verdict" role="status"><b></b><span></span></p>
+    <svg id="bubble" viewBox="-60 -60 120 120" role="img" aria-label="Weight centre against the balance point"></svg>
+    <dl id="figures"></dl>
+    <div id="tests"><button id="more" aria-expanded="false" aria-controls="figures">More</button><div class="seg" id="seas" role="group" aria-label="Water"><button data-v="dock">Dock</button><button data-v="calm">Calm</button><button data-v="storm">Storm</button></div></div>
   </section>
   <p id="hint"></p><p id="trial" role="status" hidden></p><p id="loading">Preparing the drawing…</p>
 </main>
@@ -39,6 +40,11 @@
   <div id="exports" hidden><h3>For the game engine</h3><div class="row"><button id="glb">3D model (.glb in a zip)</button><button id="json">Ship data (.json)</button></div></div>
   <p id="fleetmsg" role="status"></p>
 </dialog>
+<dialog id="hello" aria-labelledby="hh">
+  <h2 id="hh">Build your own pirate ship</h2>
+  <p>New here? The guide builds one with you, a piece at a time, and explains what each part does. After that you can change anything.</p>
+  <div class="row"><button id="guided" class="hot">Show me how</button><button id="free">I’ll build on my own</button></div>
+</dialog>
 <div id="toast" role="status"></div><canvas id="chip" width="240" height="168" hidden></canvas>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
@@ -49,6 +55,7 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/exporters/GLTFExporter.js"></script>
 <script src="physics.js"></script>
 <script src="parts.js"></script>
+<script src="learn.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

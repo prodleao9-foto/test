@@ -1,0 +1,50 @@
+/* Words that teach the ship: what each piece does, and the guided first build. No logic here, so it is easy to rewrite. */
+const Learn = {
+  about: {
+    transom: 'The back of the ship. A simple flat end that closes the hull and holds the rudder.',
+    round: 'The back of the ship. It curves in, so the hull ends narrower.',
+    gallery: 'The back of the ship, built tall with cabin windows. It weighs more than the plain sterns.',
+    mid: 'The plain body of the ship. Each one you add makes the ship longer and lets it carry more.',
+    gun: 'A body section with cannons already behind ports, two on each side. Heavy, but the weight sits low.',
+    cargo: 'A wide, boxy body section. It holds up the most weight.',
+    vee: 'A narrow, sharp body section. Faster, but easier to tip over.',
+    sharp: 'The front of the ship. Long and pointed, to cut through the water.',
+    bluff: 'The front of the ship. Short and round, with more room inside.',
+    ram: 'The front of the ship, with an iron beak at the waterline. The iron adds weight up front.',
+    quarter: 'A higher deck with a cabin under it. It makes the ship heavier up high.',
+    half: 'A low raised deck, one step up from the main deck.',
+    house: 'A small cabin that stands on the deck by itself.',
+    stairs: 'Steps so the crew can get from one deck to the next.',
+    hatch: 'A wooden grating over an opening, to let light and air below.',
+    mast: 'The tall pole that carries the sails. A taller mast fits more sail but makes the ship easier to tip.',
+    sprit: 'The pole that sticks out over the front. You need it to fly a jib.',
+    course: 'The biggest sail, at the bottom of the mast. It gives most of the speed.',
+    topsail: 'The middle sail, above the main sail.',
+    gallant: 'The smallest square sail, right at the top.',
+    lateen: 'A three-sided sail that takes a whole mast. A good first sail for a small ship.',
+    jib: 'A three-sided sail between the front mast and the bowsprit. It needs both.',
+    cannon: 'Fires over the side. It is heavy and sits on deck, so put one on each side.',
+    wheel: 'Where a player stands to steer. It turns the rudder.',
+    rudder: 'The flat blade under the stern that turns the ship.',
+    capstan: 'The big drum the crew push around to lift the anchor.',
+    anchor: 'Holds the ship in place. It hangs over one side, so it pulls the ship that way a little.',
+    boat: 'A small rowing boat, carried on deck.',
+    ballast: 'Heavy iron at the very bottom. It pulls the ship upright when it leans.',
+    casks: 'Barrels of water in the hold. Some useful low weight.'
+  },
+  /* pick: pieces offered. need: what counts as done. watch: the figure to light up. */
+  steps: [
+    { t: 'Start with the stern', say: 'This is the back of the ship. Choose one and it goes straight onto the drawing.', pick: ['transom', 'round', 'gallery'], need: s => s.stern },
+    { t: 'Add the middle', say: 'Middle sections are the body. Add at least two. More sections make a longer ship that carries more.', pick: ['mid', 'gun', 'cargo', 'vee'], need: s => s.mids >= 2 },
+    { t: 'Close it with a bow', say: 'This is the front. A hull needs both ends closed, or the sea gets in.', pick: ['sharp', 'bluff', 'ram'], need: s => s.closed },
+    { t: 'Raise a deck', say: 'A raised deck gives you a cabin below and a high place to steer from. It also puts weight up high.', pick: ['quarter', 'half'], need: s => s.has('quarter', 'half') },
+    { t: 'Stand up a mast', say: 'The mast holds the sails. The ropes at its sides keep it standing.', pick: ['mast'], need: s => s.has('mast') },
+    { t: 'Hang a sail', say: 'Sails catch the wind and move the ship. They snap to the mast. “Top speed” shows what you gain.', pick: ['course', 'topsail', 'lateen'], watch: 'Top speed', need: s => s.has('course', 'topsail', 'lateen') },
+    { t: 'Shape the hull', say: 'Slide the width and watch “Tips over at” below. A wide ship is steady. A narrow one is faster but rolls over sooner.', shape: true, watch: 'Tips over at', need: s => s.shaped },
+    { t: 'Make it steer', say: 'You need both. The rudder turns the ship and the wheel turns the rudder.', pick: ['rudder', 'wheel'], need: s => s.has('rudder') && s.has('wheel') },
+    { t: 'Balance your cannons', say: 'Add one cannon and watch “Lean” change. Then add a second, which goes on the other side, to level the ship again.', pick: ['cannon'], watch: 'Lean', need: s => s.count('cannon') >= 2 },
+    { t: 'Put weight down low', say: 'Iron in the bottom of the hull pulls the ship back upright. Watch “Tips over at” go up. It also makes the ship sit deeper.', pick: ['ballast'], watch: 'Tips over at', need: s => s.has('ballast') },
+    { t: 'Try it in a storm', say: 'The test lasts 25 seconds. If the ship rolls over, go back, make it wider or add ballast, and try again.', storm: true, need: s => s.tested },
+    { t: 'Now it’s all yours', say: 'Every piece is unlocked. Click any part of the ship to change or remove it, or drag it somewhere else. The full set of pieces is in the bar on the left.', end: true, need: () => true }
+  ]
+};

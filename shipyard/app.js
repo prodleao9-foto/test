@@ -27,7 +27,7 @@ function clean(s) { // pasted and stored designs pass through here
   return out;
 }
 const preset = p => clean({ name: p.name, hull: p.hull(), parts: p.parts() });
-let S = clean(store.get('shipyard2.current', null) || preset(PRESETS[0])), past = [], future = [], sel = null, armed = null, drag = null, group = 'Hull', view = '3d', look = 'frame', sea = 'dock';
+let S = clean(store.get('shipyard2.current', null) || preset(PRESETS[0])), past = [], future = [], sel = null, drag = null, group = 'Hull', view = '3d', look = 'frame', sea = 'dock', tour = null; // tour: {i: step, shaped, tested} while the guide runs
 let hull, plan, body, rest, framed = '', sliding = false;
 
 /* ---------- where each piece rests ---------- */
@@ -177,8 +177,8 @@ function setView(v, keep) { // keep: hold the current angle, only re-frame
   const dir = keep && !flat && old.length() ? old.toArray() : { '3d': [.8, .42, -.62], side: [1, 0, 0], top: [.0001, 1, 0], front: [0, 0, -1] }[v]; cam.position.copy(new THREE.Vector3(...dir).normalize().multiplyScalar(dist)).add(controls.target);
   controls.minDistance = dist * .15; controls.maxDistance = dist * 2.2; controls.enableRotate = !flat; controls.mouseButtons.LEFT = flat ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE; controls.touches.ONE = flat ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE; controls.maxPolarAngle = flat ? Math.PI : 1.75; cam.updateProjectionMatrix(); controls.update(); annotate(hull, true); press('views', v);
 }
-const clear = () => [innerWidth <= 600 ? 170 : $('bar').offsetHeight + 22, innerWidth <= 600 ? 90 : $('block').offsetHeight + 16]; // space the bars take, top and bottom
-function fit() { const b = $('sheet').getBoundingClientRect(); if (!b.width) return; $('edit').style.setProperty('--top', $('bar').offsetHeight + 28 + 'px'); renderer.setSize(b.width, b.height, false); cam.aspect = b.width / b.height; const c = clear(); cam.setViewOffset(b.width, b.height, 0, (c[1] - c[0]) / 2, b.width, b.height); fats.forEach(f => f.resolution.set(b.width, b.height)); }
+const clear = () => [$('bar').offsetHeight + 22, $('block').offsetHeight + 16]; // space the bars take, top and bottom
+function fit() { const b = $('sheet').getBoundingClientRect(); if (!b.width) return; $('edit').style.setProperty('--top', $('bar').offsetHeight + 28 + 'px'); $('edit').style.setProperty('--foot', $('block').offsetHeight + 'px'); renderer.setSize(b.width, b.height, false); cam.aspect = b.width / b.height; const c = clear(); cam.setViewOffset(b.width, b.height, 0, (c[1] - c[0]) / 2, b.width, b.height); fats.forEach(f => f.resolution.set(b.width, b.height)); }
 
 /* ---------- pictures for the pieces bar ---------- */
 const snapR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }), snapS = new THREE.Scene(), snapC = new THREE.PerspectiveCamera(20, 240 / 168, .1, 500), pics = {}; snapR.outputEncoding = THREE.sRGBEncoding; snapR.setSize(480, 336, false); snapR.setClearColor(0, 0);
@@ -187,7 +187,7 @@ function picture(t) {
   if (SECS[t]) g = Kit.section(P.makeHull([sec(t)]), 0);
   else { const h = P.makeHull([sec('transom'), sec('mid'), sec('mid'), sec('sharp')]), q = part(t, 6), d = PIECES[t]; g = d.kind === 'deck' ? Kit.deck(h, q, 0) : d.kind === 'mast' ? Kit.mast(h, q) : d.kind === 'sprit' ? Kit.sprit(h, q) : d.kind === 'rudder' ? Kit.rudder(h) : d.kind === 'jib' ? Kit.jib(h, { z: 7, h: 12 }, Kit.spritEnd(h, part('sprit')).tip) : d.build({ ...d, ...q }); }
   const o = object(g); for (const c of o.children) c.material = c.userData.tier === undefined ? INK.thumb.m : INK.thumb.l[c.userData.tier]; INK.thumb.l[0].resolution.set(240, 168); INK.thumb.l[0].linewidth = 1.3;
-  g.mesh.computeBoundingBox(); const s = new THREE.Box3().copy(g.mesh.boundingBox), c = s.getCenter(new THREE.Vector3()), r = s.getSize(new THREE.Vector3()).length() / 2 / Math.sin(10 / DEG) * .92; snapC.position.set(c.x + r * .72, c.y + r * .36, c.z - r * .6); snapC.lookAt(c); snapS.add(o); snapR.render(snapS, snapC); snapS.remove(o); g.mesh.dispose(); g.lines.forEach(l => l?.dispose());
+  g.mesh.computeBoundingBox(); const s = new THREE.Box3().copy(g.mesh.boundingBox), c = s.getCenter(new THREE.Vector3()), r = s.getSize(new THREE.Vector3()).length() / 2 / Math.sin(10 / DEG) * .84; snapC.position.set(c.x + r * .72, c.y + r * .36, c.z - r * .6); snapC.lookAt(c); snapS.add(o); snapR.render(snapS, snapC); snapS.remove(o); g.mesh.dispose(); g.lines.forEach(l => l?.dispose());
   const out = document.createElement('canvas'); out.width = 480; out.height = 336; out.getContext('2d').drawImage(snapR.domElement, 0, 0); return pics[t] = out;
 }
 
@@ -197,25 +197,32 @@ const GROUPS = { Hull: 'M3 12h26l-4 11H8zM10 12v11M16 12v11M22 12v11', Decks: 'M
 const typesIn = g => g === 'Hull' ? Object.keys(SECS) : Object.keys(PIECES).filter(k => PIECES[k].g === g);
 $('rail').innerHTML = Object.entries(GROUPS).map(([g, d]) => `<button data-g="${g}"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="${d}"/></svg>${g}</button>`).join('');
 let listed;
+const step = () => tour && Learn.steps[tour.i];
 function drawer() {
-  const open = !document.body.classList.contains('folded'); $('rail').querySelectorAll('button').forEach(b => b.setAttribute('aria-expanded', open && b.dataset.g === group)); $('gname').textContent = group;
-  if (listed !== group) { listed = group; $('list').innerHTML = typesIn(group).map(t => { const d = SECS[t] || PIECES[t]; return `<button data-t="${t}"><canvas width="480" height="336"></canvas><b>${d.name}</b><small>${d.note}</small></button>`; }).join(''); $('list').querySelectorAll('button').forEach(b => b.firstChild.getContext('2d').drawImage(picture(b.dataset.t), 0, 0)); $('list').scrollTop = 0; }
-  $('list').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === armed));
+  const open = !document.body.classList.contains('folded'), st = step(), key = st ? tour.i : group; $('rail').querySelectorAll('button').forEach(b => b.setAttribute('aria-expanded', open && b.dataset.g === group)); $('gname').textContent = st ? st.t : group;
+  document.body.classList.toggle('guided', !!st); $('lesson').hidden = $('steps').hidden = !st; $('fold').textContent = st ? 'Exit guide' : 'Close';
+  if (listed !== key) {
+    listed = key; $('list').innerHTML = st?.shape ? slider('w', SOPTS.w, hull.beam) + slider('d', SOPTS.d, hull.depth) : st?.storm ? '<button id="trystorm" class="hot">Start the storm</button>' : (st ? st.pick || [] : typesIn(group)).map(t => { const d = SECS[t] || PIECES[t]; return `<button data-t="${t}"><canvas width="480" height="336"></canvas><b>${d.name}</b><small>${d.note}</small></button>`; }).join('');
+    $('list').querySelectorAll('[data-t]').forEach(b => b.firstChild.getContext('2d').drawImage(picture(b.dataset.t), 0, 0)); $('list').scrollTop = $('list').scrollLeft = 0;
+    if (st) { $('say').textContent = st.say; $('prog').innerHTML = Learn.steps.map((_, i) => `<i class="${i <= tour.i ? 'on' : ''}"></i>`).join(''); $('back').disabled = !tour.i; $('next').textContent = st.end ? 'Start building' : 'Next'; }
+  }
+  if (st) $('next').disabled = !st.need(progress());
 }
+const progress = () => ({ stern: hull.stern, closed: hull.closed, mids: S.hull.filter(s => !SECS[s.k].end).length, count: t => S.parts.filter(q => q.t === t).length, has: (...t) => S.parts.some(q => t.includes(q.t)), ...tour });
 function openGroup(g) { const same = g === group && !document.body.classList.contains('folded'); group = g; document.body.classList.toggle('folded', same); drawer(); }
 const slider = (k, [name, a, b, step], v) => `<label for="o-${k}">${name}<output>${k === 'full' ? v < .27 ? 'Boxy' : v < .48 ? 'Round' : 'Sharp V' : (+v).toFixed(step < .5 ? step < .25 ? 1 : 2 : 1) + ' m'}</output><input type="range" id="o-${k}" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${v}"></label>`;
 let edited;
 function editor() {
-  const key = sel ? sel : 'hull', e = $('edit'); e.classList.toggle('idle', !sel); e.hidden = !S.hull.length;
+  const shaping = !!step()?.shape, key = shaping ? 'lesson' : sel || 'hull', e = shaping ? $('list') : $('edit'); $('edit').classList.toggle('idle', !sel); $('edit').hidden = shaping || !S.hull.length || !!tour && !sel; if (shaping && !sliding) { listed = null; drawer(); $('edit').innerHTML = ''; edited = key; return; }
   if (sliding && edited === key) { e.querySelectorAll('input').forEach(i => { const v = sel ? sel[i.dataset.k] : hull[i.dataset.k === 'w' ? 'beam' : 'depth'], o = document.createElement('div'); o.innerHTML = slider(i.dataset.k, SOPTS[i.dataset.k] && isSec(sel) || !sel ? SOPTS[i.dataset.k] : PIECES[sel.t].opts[i.dataset.k], v); i.previousElementSibling.textContent = o.querySelector('output').textContent; }); return; }
   edited = key; const d = sel && (isSec(sel) ? SECS[sel.k] : PIECES[sel.t]), b = (a, t) => `<button data-a="${a}">${t}</button>`;
-  e.innerHTML = !sel ? `<h2>Whole hull</h2>${slider('w', SOPTS.w, hull.beam)}${slider('d', SOPTS.d, hull.depth)}<p>Click any piece to shape it on its own.</p>`
-    : isSec(sel) ? `<h2>${d.name}</h2>${Object.entries(SOPTS).map(([k, o]) => slider(k, o, sel[k])).join('')}<div class="row">${d.end ? '' : b('copy', 'Duplicate')}${b('del', 'Delete')}</div>`
-    : `<h2>${d.name}</h2>${Object.entries(d.opts || {}).map(([k, o]) => slider(k, o, sel[k])).join('')}<p>${massOf(sel, hull).toFixed(1)} t</p><div class="row">${d.kind === 'item' || d.kind === 'low' ? b('turn', 'Turn') + b('copy', 'Duplicate') + (sel.x ? b('flip', 'Mirror') : '') : ''}${b('del', 'Delete')}</div>`;
+  e.innerHTML = !sel ? `<h2>Whole hull</h2>${slider('w', SOPTS.w, hull.beam)}${slider('d', SOPTS.d, hull.depth)}<p>Click any part of the ship to change just that part.</p>`
+    : isSec(sel) ? `<h2>${d.name}</h2><p>${Learn.about[sel.k]}</p>${Object.entries(SOPTS).map(([k, o]) => slider(k, o, sel[k])).join('')}<div class="row">${d.end ? '' : b('copy', 'Duplicate')}${b('del', 'Delete')}</div>`
+    : `<h2>${d.name}</h2><p>${Learn.about[sel.t]} Weighs ${massOf(sel, hull).toFixed(1)} t.</p>${Object.entries(d.opts || {}).map(([k, o]) => slider(k, o, sel[k])).join('')}<div class="row">${d.kind === 'item' || d.kind === 'low' ? b('turn', 'Turn') + b('copy', 'Duplicate') + (sel.x ? b('flip', 'Mirror') : '') : ''}${b('del', 'Delete')}</div>`;
 }
 const side = v => v > 0 ? 'starboard' : 'port', has = k => S.parts.some(q => PIECES[q.t][k]);
 function verdict() {
-  if (!hull.L) return [0, 'Empty slipway', 'Drag in a stern, some midsections and a bow.'];
+  if (!hull.L) return [0, 'Empty slipway', 'Add a stern, some middle sections and a bow.'];
   if (!hull.closed) return [1, 'Open hull', !hull.stern && !hull.bow ? 'Add a stern and a bow to keep the sea out.' : `Add a ${hull.stern ? 'bow' : 'stern'} to keep the sea out.`];
   const r = rest, x = body.cg.x, heel = Math.abs(r.heel);
   if (r.sunk) return [1, 'It sinks', 'Too heavy. Make the hull wider or deeper.'];
@@ -224,20 +231,20 @@ function verdict() {
   if (r.tip < 40) return [1, 'Top-heavy', 'Add ballast, widen the hull or lower the rig.'];
   if (heel > 2.5) return [0, `Leans to ${side(r.heel)}`, `Shift about ${Math.max(.1, Math.abs(body.m * x) / (hull.beam / 2)).toFixed(1)} t to ${side(-r.heel)}.`];
   if (Math.abs(r.trim) > 2) return [0, r.trim > 0 ? 'Nose-heavy' : 'Stern-heavy', `Move weight towards the ${r.trim > 0 ? 'stern' : 'bow'}.`];
-  const miss = [['rudder', 'a rudder'], ['helm', 'a helm'], ['cloth', 'a sail']].filter(([k]) => !has(k)).map(m => m[1]); if (miss.length) return [0, 'Floats level', `Still needs ${miss.join(', ').replace(/, ([^,]*)$/, ' and $1')}.`];
+  const miss = [['rudder', 'a rudder'], ['helm', 'a wheel'], ['cloth', 'a sail']].filter(([k]) => !has(k)).map(m => m[1]); if (miss.length) return [0, 'Floats level', `Still needs ${miss.join(', ').replace(/, ([^,]*)$/, ' and $1')}.`];
   return [0, 'Balanced', 'Floats level. Now try the storm.'];
 }
 function balance() {
-  const [bad, a, b] = verdict(), v = $('verdict'); v.className = bad ? 'bad' : ''; v.children[0].textContent = a; v.children[1].textContent = b; $('data').style.visibility = body ? '' : 'hidden'; if (!body) return;
+  const [bad, a, b] = verdict(), v = $('verdict'); v.className = bad ? 'bad' : /^(Balanced|Floats)/.test(a) ? 'good' : ''; v.children[0].textContent = a; v.children[1].textContent = b; $('block').classList.toggle('none', !body); if (!body) return;
   const r = rest, c = body.cg, area = S.parts.reduce((n, q) => n + clothOf(q), 0), guns = S.parts.reduce((n, q) => n + (PIECES[q.t].fire || 0), 0) + S.hull.reduce((n, s) => n + (SECS[s.k].fire || 0), 0), sharp = S.hull.reduce((n, s) => n + s.full, 0) / S.hull.length, knots = r.sunk || r.over ? 0 : Math.min(1.34 * Math.sqrt(hull.L * 3.28) * 1.15, 2.6 * Math.sqrt(area) / Math.cbrt(body.m) * (.75 + sharp * .7) * Math.sqrt(hull.L / hull.beam / 2.4)), k = 46;
   const dx = clamp(c.x / (hull.beam / 2) * 3, -1, 1) * k, dy = clamp((c.z - hull.cz) / (hull.L / 2) * 4, -1, 1) * k, dot = r.sunk || r.over || Math.hypot(dx, dy) > 14;
-  $('bubble').innerHTML = `<g fill="none" stroke="#7fa6e6"><circle r="50"/><path d="M-50 0H50M0-50V50"/><circle r="14" stroke="#f1f6ff" stroke-width="2"/></g><g fill="#b4cdf6" font-size="13" font-family="Barlow,sans-serif" text-anchor="middle"><text y="-38" x="15">Bow</text></g><circle cx="${dx}" cy="${dy}" r="6" fill="${dot ? '#ff8068' : '#f1f6ff'}"/>`;
-  const rows = [['Weight', `${body.m.toFixed(0)} of ${body.max.toFixed(0)} t`, body.m > body.max * .8], ['Lean', r.over ? 'Capsized' : Math.abs(r.heel) < .4 ? 'Level' : `${Math.abs(r.heel).toFixed(1)}° ${side(r.heel)}`, r.over || Math.abs(r.heel) > 2.5], ['Nose', Math.abs(r.trim) < .4 ? 'Level' : `${Math.abs(r.trim).toFixed(1)}° ${r.trim > 0 ? 'down' : 'up'}`, Math.abs(r.trim) > 2], ['Tips over at', r.tip >= 90 ? 'Past 90°' : r.tip + '°', r.tip < 40], ['Sail', area.toFixed(0) + ' m²'], ['Top speed', area ? `about ${knots.toFixed(0)} knots` : 'No sails'], ['Guns', guns]];
-  $('figures').innerHTML = rows.map(([a, b, w]) => `<div><dt>${a}</dt><dd class="${w ? 'bad' : ''}">${b}</dd></div>`).join('');
+  $('bubble').innerHTML = `<g fill="none" stroke="#b9cbe6"><circle r="50"/><path d="M-50 0H50M0-50V50"/><circle r="14" stroke="#1d4fb8" stroke-width="2"/></g><g fill="#51658a" font-size="14" font-family="Figtree,sans-serif" text-anchor="middle"><text y="-38" x="15">Bow</text></g><circle cx="${dx}" cy="${dy}" r="6" fill="${dot ? '#d93a1f' : '#1d4fb8'}"/>`;
+  const rows = [['Weight', `${body.m.toFixed(0)} of ${body.max.toFixed(0)} t`, body.m > body.max * .8], ['Lean', r.over ? 'Capsized' : Math.abs(r.heel) < .4 ? 'Level' : `${Math.abs(r.heel).toFixed(1)}° ${side(r.heel)}`, r.over || Math.abs(r.heel) > 2.5], ['Tips over at', r.tip >= 90 ? 'Past 90°' : r.tip + '°', r.tip < 40], ['Top speed', area ? `about ${knots.toFixed(0)} knots` : 'No sails'], ['Nose', Math.abs(r.trim) < .4 ? 'Level' : `${Math.abs(r.trim).toFixed(1)}° ${r.trim > 0 ? 'down' : 'up'}`, Math.abs(r.trim) > 2], ['Sail area', area.toFixed(0) + ' m²'], ['Guns', guns]], watch = step()?.watch;
+  $('figures').innerHTML = rows.map(([a, b, w]) => `<div${a === watch ? ' class="watch"' : ''}><dt>${a}</dt><dd class="${w ? 'bad' : ''}">${b}</dd></div>`).join('');
 }
 function ui() {
   drawer(); editor(); balance(); press('views', view); press('looks', look); press('seas', sea); $('undo').disabled = !past.length; $('redo').disabled = !future.length; if (document.activeElement !== $('shipname')) $('shipname').value = S.name;
-  $('hint').textContent = armed ? `Click where the ${(SECS[armed] || PIECES[armed]).name.toLowerCase()} should go. Esc cancels.` : 'Drag pieces from the left. Drag empty paper to look around, scroll to zoom.';
+  $('hint').textContent = tour ? '' : 'Click a piece to add it, or drag it where you want it. Drag the background to look around.';
 }
 function select(q) { sel = q; tint(); editor(); }
 
@@ -258,7 +265,7 @@ function startDrag(q, isNew) {
   const c = $('chip').getContext('2d'); c.clearRect(0, 0, 240, 168); c.drawImage(picture(secn ? q.k : q.t), 0, 0, 240, 168);
 }
 function aim(e) {
-  const over = within(e, 'sheet') && !(drag.touchy && within(e, 'drawer') && !document.body.classList.contains('folded')); drag.over = false;
+  const over = within(e, 'sheet'); drag.over = false;
   if (over) {
     if (drag.sec) { const at = shipPoint(e, -1); if (at) { drag.over = true; const next = withSection(drag.hull, drag.q, at[1]), key = next.map(s => s.id).join(); if (key !== drag.key) { drag.key = key; drag.next = next; const h = P.makeHull(next); build(h, { all: [], masts: [], decks: [] }); } } }
     else {
@@ -289,7 +296,6 @@ function endDrag(commit) {
   const reset = why => { if (why) toast(why); build(); ui(); };
   if (!commit) return reset();
   if (!d.over) return d.orig ? change(() => remove(d.orig)) : reset();
-  armed = null;
   if (d.sec) { if (d.next.length > 14) return reset('14 sections is the limit'); if (d.orig && d.next.map(s => s.id).join() === S.hull.map(s => s.id).join()) return reset(); return change(() => { rehull(d.next); sel = d.q; }); }
   if (d.spot.why) return reset(d.spot.why);
   change(() => { if (d.orig) { if (PIECES[d.q.t].kind === 'mast') S.parts.forEach(q => { if (PIECES[q.t].kind === 'top' && Math.abs(q.z - d.orig.z) < .1) q.z = d.q.z; }); Object.assign(d.orig, d.q); sel = d.orig; } else { S.parts.push(d.q); sel = d.q; } });
@@ -298,25 +304,24 @@ function remove(q) { if (isSec(q)) rehull(S.hull.filter(s => s !== q)); else S.p
 const fresh = t => SECS[t] ? sec(t, S.hull.length && hull ? { w: hull.beam, d: hull.depth } : {}) : part(t, 0);
 
 addEventListener('pointermove', e => {
-  if (!drag) { if (e.target === $('gl') && !e.buttons && e.pointerType === 'mouse') { if (armed) { drag = { id: -1, hoverOnly: true }; startDrag(armedPiece(), true); aim(e); const d = drag; drag = null; drag = null; if (d.sec) hoverSec = true; $('chip').hidden = true; } else { const h = pickAt(e); if (h !== hover) { hover = h; $('gl').style.cursor = h ? 'grab' : ''; tint(); } } } return; }
+  if (!drag) { if (e.target === $('gl') && !e.buttons && e.pointerType === 'mouse') { const h = pickAt(e); if (h !== hover) { hover = h; $('gl').style.cursor = h ? 'grab' : ''; tint(); } } return; }
   if (e.pointerId !== drag.id) return;
-  if (!drag.q) { if (Math.hypot(e.clientX - drag.start[0], e.clientY - drag.start[1]) < 6) return; if (drag.t) { armed = null; startDrag(fresh(drag.t), true); if (narrow.matches) { document.body.classList.add('folded'); drawer(); } } else { startDrag(drag.piece, false); if (!drag.sec) { const at = shipPoint({ clientX: drag.start[0], clientY: drag.start[1] }, 0); if (at && view !== '3d') drag.grab = [at[0] - drag.q.x, at[1] - drag.q.z]; } } }
+  if (!drag.q) { if (Math.hypot(e.clientX - drag.start[0], e.clientY - drag.start[1]) < 6) return; if (drag.t) startDrag(fresh(drag.t), true); else { startDrag(drag.piece, false); if (!drag.sec) { const at = shipPoint({ clientX: drag.start[0], clientY: drag.start[1] }, 0); if (at && view !== '3d') drag.grab = [at[0] - drag.q.x, at[1] - drag.q.z]; } } }
   aim(e);
 });
-let hoverSec = false, armedQ = null; const armedPiece = () => armedQ && (armedQ.k || armedQ.t) === armed ? armedQ : armedQ = fresh(armed);
 addEventListener('pointerup', e => { if (!drag || e.pointerId !== drag.id) return; if (drag.q) { swallow = performance.now(); endDrag(true); } else { const d = drag; drag = null; controls.enabled = true; if (d.piece) select(d.piece); } });
 addEventListener('pointercancel', e => { if (drag?.id === e.pointerId) endDrag(false); });
 let swallow = -1e3, tap = null;
-$('list').addEventListener('pointerdown', e => { const b = e.target.closest('[data-t]'); if (!b || e.button) return; drag = { id: e.pointerId, start: [e.clientX, e.clientY], t: b.dataset.t, touchy: narrow.matches }; if (b.hasPointerCapture?.(e.pointerId)) b.releasePointerCapture(e.pointerId); });
-$('list').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b || performance.now() - swallow < 80) return; const t = b.dataset.t; if (e.detail === 0) return autoPlace(t); armed = armed === t ? null : t; armedQ = null; sel = null; if (armed && narrow.matches) { document.body.classList.add('folded'); toast('Now tap the drawing'); } tint(); ui(); });
+$('list').addEventListener('pointerdown', e => { const b = e.target.closest('[data-t]'); if (!b || e.button) return; drag = { id: e.pointerId, start: [e.clientX, e.clientY], t: b.dataset.t }; if (b.hasPointerCapture?.(e.pointerId)) b.releasePointerCapture(e.pointerId); });
+$('list').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b || performance.now() - swallow < 80) return; const t = b.dataset.t; autoPlace(t); if (e.detail) $('gl').focus({ preventScroll: true }); });
 $('gl').addEventListener('pointerdown', e => {
-  if (e.button || drag) return; tap = [e.clientX, e.clientY]; if (armed) return; const q = pickAt(e); if (q) { controls.enabled = false; drag = { id: e.pointerId, start: tap, piece: q }; }
+  if (e.button || drag) return; tap = [e.clientX, e.clientY]; const q = pickAt(e); if (q) { controls.enabled = false; drag = { id: e.pointerId, start: tap, piece: q }; }
 }, true);
-$('gl').addEventListener('pointerup', e => { if (!tap || Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) > 6) return; tap = null; if (armed) { drag = { id: e.pointerId }; startDrag(armedPiece(), true); aim(e); const d = drag; armedQ = null; if (!d.sec && d.spot?.why) { drag = null; ghost.visible = false; $('chip').hidden = true; controls.enabled = true; return toast(d.spot.why); } endDrag(true); } else if (!drag && sel) select(null); });
-$('gl').addEventListener('pointerleave', () => { if (drag) return; if (armed) { ghost.visible = false; if (hoverSec) { hoverSec = false; build(); } } if (hover) { hover = null; tint(); } });
-function autoPlace(t) { // keyboard: put it in the first spot that works
+$('gl').addEventListener('pointerup', e => { if (!tap || Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) > 6) return; tap = null; if (!drag && sel) select(null); });
+$('gl').addEventListener('pointerleave', () => { if (drag) return; if (hover) { hover = null; tint(); } });
+function autoPlace(t) { // a click: put it in the first spot that works
   if (SECS[t]) return change(() => { const q = fresh(t), n = withSection(S.hull, q, hull.L / 2); rehull(n); sel = q; });
-  const pl = plan; let why; for (let k = 0; k <= hull.L * 2 + 1; k++) for (const x of PIECES[t].side ? [3, -3] : [0, 1.5, -1.5]) { const q = snap(part(t), x, hull.L / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) / 2, pl, hull), r = settlePiece(q, pl, hull); if (!r.why && !plot([...S.parts, q], hull).lost.length) return change(() => { S.parts.push(q); sel = q; }); why = r.why || why; } toast(why || 'No room for that');
+  if (!hull.L) return toast('Start with a hull section'); const pl = plan, d = PIECES[t], from = d.kind === 'deck' ? (d.len || 2) / 2 : d.helm ? 2 : hull.L / 2; let why; for (let k = 0; k <= hull.L * 4 + 1; k++) for (const x of PIECES[t].side ? [3, -3] : [0, 1.5, -1.5]) { const q = snap(part(t), x, from + (k % 2 ? 1 : -1) * Math.ceil(k / 2) / 2, pl, hull), r = settlePiece(q, pl, hull); if (!r.why && !plot([...S.parts, q], hull).lost.length) return change(() => { S.parts.push(q); sel = q; }); why = r.why || why; } toast(why || 'No room for that');
 }
 
 /* ---------- controls ---------- */
@@ -328,18 +333,19 @@ const act = {
 };
 $('edit').onclick = e => { const a = e.target.dataset.a; if (a && sel) act[a](); };
 let pending = 0;
-$('edit').addEventListener('input', e => { const k = e.target.dataset.k, v = +e.target.value; if (!k) return; if (!sliding) { past.push(snapshot()); future = []; sliding = true; }
+const slide = e => { const k = e.target.dataset.k, v = +e.target.value; if (!k) return; if (tour) tour.shaped = true; if (!sliding) { past.push(snapshot()); future = []; sliding = true; }
   if (!sel) { const d = v - hull[k === 'w' ? 'beam' : 'depth']; S.hull.forEach(s => s[k] = clamp(s[k] + d, SOPTS[k][1], SOPTS[k][2])); hull = P.makeHull(S.hull); } else if (isSec(sel)) { const o = clone(S.hull), i = S.hull.indexOf(sel); if (k === 'len') { o[i].len = v; const live = S.hull; rehull(o); o.forEach((s, j) => Object.assign(live[j], s)); S.hull = live; } else sel[k] = v; } else { const z0 = sel.z - (sel.len || 0) / 2; sel[k] = v; if (k === 'len' && PIECES[sel.t].kind === 'deck') sel.z = clamp(z0 + v / 2, v / 2, Math.max(v / 2, hull.L - v / 2)); }
-  cancelAnimationFrame(pending); pending = requestAnimationFrame(refresh); });
-$('edit').addEventListener('change', () => { sliding = false; framed += ' '; cancelAnimationFrame(pending); pending = requestAnimationFrame(refresh); });
-$('rail').onclick = e => { const b = e.target.closest('button'); if (b) openGroup(b.dataset.g); }; $('fold').onclick = () => { document.body.classList.add('folded'); drawer(); };
+  cancelAnimationFrame(pending); pending = requestAnimationFrame(refresh); };
+const slid = () => { if (!sliding) return; sliding = false; framed += ' '; cancelAnimationFrame(pending); pending = requestAnimationFrame(refresh); };
+for (const id of ['edit', 'list']) { $(id).addEventListener('input', slide); $(id).addEventListener('change', slid); }
+$('rail').onclick = e => { const b = e.target.closest('button'); if (b) openGroup(b.dataset.g); }; $('fold').onclick = () => { if (tour) return endTour(); document.body.classList.add('folded'); drawer(); };
 $('views').onclick = e => { if (e.target.dataset.v) setView(e.target.dataset.v); }; $('looks').onclick = e => { if (e.target.dataset.v) { look = e.target.dataset.v; press('looks', look); tint(); } };
-$('undo').onclick = () => travel(past, future); $('redo').onclick = () => travel(future, past); $('more').onclick = () => $('more').setAttribute('aria-expanded', $('more').getAttribute('aria-expanded') !== 'true');
+$('undo').onclick = () => travel(past, future); $('redo').onclick = () => travel(future, past); $('more').onclick = () => { const on = $('more').getAttribute('aria-expanded') !== 'true'; $('more').setAttribute('aria-expanded', on); $('more').textContent = on ? 'Less' : 'More'; $('block').classList.toggle('all', on); };
 $('shipname').onchange = e => change(() => S.name = e.target.value.trim().slice(0, 28) || 'New ship');
 addEventListener('keydown', e => {
   if (e.target.matches('input:not([type=range]),textarea') || document.querySelector('dialog[open]')) return; const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
   if (c && (k === 'z' || k === 'y')) { e.preventDefault(); return k === 'y' || e.shiftKey ? travel(future, past) : travel(past, future); } if (c) return;
-  if (k === 'escape') { armed = null; if (drag) endDrag(false); sel = null; build(); return ui(); } if (k === 'r' && drag?.q && !drag.sec) { drag.turned = true; drag.q.r = (drag.q.r + 1) % 4; return; } if (!sel || drag || e.target.matches('input')) return;
+  if (k === 'escape') { if (drag) endDrag(false); sel = null; build(); return ui(); } if (k === 'r' && drag?.q && !drag.sec) { drag.turned = true; drag.q.r = (drag.q.r + 1) % 4; return; } if (!sel || drag || e.target.matches('input')) return;
   if (k === 'delete' || k === 'backspace') { e.preventDefault(); act.del(); } else if (k === 'r' && !isSec(sel)) act.turn(); else if (k === 'd') act.copy();
   else if (k.startsWith('arrow') && !isSec(sel) && !e.target.closest('#list,#rail')) { e.preventDefault(); const d = PIECES[sel.t].kind, [x, z] = { arrowup: [-.5, 0], arrowdown: [.5, 0], arrowleft: [0, -.5], arrowright: [0, .5] }[k]; if (['deck', 'mast', 'item', 'low'].includes(d)) { const oz = sel.z, m = sel; trySet(q => { q.z += z; if (d === 'item' || d === 'low') q.x += x; }); if (d === 'mast' && m.z !== oz) { /* its sails come along */ } } }
 });
@@ -354,7 +360,7 @@ $('seas').onclick = e => { if (e.target.dataset.v) setSea(e.target.dataset.v); }
 function simulate(dt) {
   const [a, rate] = P.SEAS[sea === 'storm' ? 'storm' : 'calm']; amp += ((still && sea === 'calm' ? 0 : a) - amp) * Math.min(1, dt * .8); phase += dt * rate; P.step(body, pose, dt, (x, z) => P.waveHeight(x, z, phase, amp, 1));
   if (!hull.closed) pose.y -= dt * .25; // an open hull fills up
-  if (trial && !trial.done) { trial.t += dt; const over = Math.abs(pose.roll) > 1.35, down = P.heightOf(body, pose, 0, 0, 0) < -2; trial.done = over || down ? `${down && !over ? 'Sank' : 'Capsized'} after ${trial.t.toFixed(0)} s` : trial.t > 25 ? 'Survived the storm' : ''; $('trial').textContent = trial.done || `Storm test: ${Math.ceil(25 - trial.t)} s to go`; }
+  if (trial && !trial.done) { trial.t += dt; const over = Math.abs(pose.roll) > 1.35, down = P.heightOf(body, pose, 0, 0, 0) < -2; trial.done = over || down ? `${down && !over ? 'Sank' : 'Capsized'} after ${trial.t.toFixed(0)} s` : trial.t > 25 ? 'Survived the storm' : ''; $('trial').textContent = trial.done || `Storm test: ${Math.ceil(25 - trial.t)} s to go`; if (trial.done && tour) { tour.tested = true; drawer(); } }
 }
 let last = 0;
 function loop(t) {
@@ -365,18 +371,30 @@ function loop(t) {
   controls.update(); renderer.render(scene, cam); placeTags();
 }
 
+/* ---------- the guide ---------- */
+const TOUR = 'shipyard2.guide';
+function goTo(i) { tour.i = i; sel = null; if (sea !== 'dock') setSea('dock'); build(); ui(); }
+function startTour() { // the ship on the sheet is kept in the saved list first
+  if (S.hull.length && !PRESETS.some(p => encode(preset(p)).length === encode(S).length)) { const f = store.get(KEY, []); if (!f.some(s => JSON.stringify(s.parts) === JSON.stringify(S.parts) && s.name === S.name)) { f.unshift(clone(S)); store.set(KEY, f.slice(0, 40)); toast(`${S.name} is saved under Ships`); } }
+  tour = { i: 0 }; document.body.classList.remove('folded'); load({ name: 'My first ship', hull: [], parts: [] }); past = []; future = []; ui();
+}
+function endTour() { store.set(TOUR, 1); tour = null; group = 'Hull'; document.body.classList.remove('folded'); if (sea !== 'dock') setSea('dock'); build(); ui(); }
+$('back').onclick = () => goTo(tour.i - 1); $('next').onclick = () => tour.i < Learn.steps.length - 1 ? goTo(tour.i + 1) : endTour();
+$('list').addEventListener('click', e => { if (e.target.id === 'trystorm') setSea('storm'); });
+$('guide').onclick = startTour; $('guided').onclick = () => { $('hello').close(); startTour(); }; $('free').onclick = () => $('hello').close(); $('hello').onclose = () => store.set(TOUR, 1);
+
 /* ---------- saving and sharing ---------- */
-const load = s => { const n = clean(s); change(() => { S = n; sel = null; armed = null; }); setSea('dock'); setView(view); };
+const load = s => { const n = clean(s); change(() => { S = n; sel = null; }); setSea('dock'); setView(view); };
 const encode = s => { const b = new TextEncoder().encode(JSON.stringify(s)); let t = ''; for (const c of b) t += String.fromCharCode(c); return 'SHIP2.' + btoa(t); };
 const decode = t => { const s = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.trim().replace(/^SHIP2\./, '').replace(/\s/g, '')), c => c.charCodeAt(0)))); if (!Array.isArray(s.hull)) throw 0; return s; };
 const say = t => $('fleetmsg').textContent = t, KEY = 'shipyard2.fleet';
 function fleet() { $('saved').innerHTML = store.get(KEY, []).map((s, i) => `<div class="ship"><button data-i="${i}">${esc(s.name)}</button><button data-x="${i}" aria-label="Delete ${esc(s.name)}">Delete</button></div>`).join('') || '<p>No saved ships yet.</p>'; }
 $('openfleet').onclick = () => { say(''); fleet(); $('code').value = encode(S); $('fleet').showModal(); };
-$('presets').innerHTML = PRESETS.map((s, i) => `<button data-i="${i}">${s.label}</button>`).join(''); $('presets').onclick = e => { const i = e.target.dataset.i; if (i) { load(preset(PRESETS[i])); $('fleet').close(); } };
+$('presets').innerHTML = PRESETS.map((s, i) => `<button data-i="${i}">${s.label}</button>`).join(''); $('presets').onclick = e => { const i = e.target.dataset.i; if (i) { if (tour) endTour(); load(preset(PRESETS[i])); $('fleet').close(); } };
 $('saveship').onclick = () => { const f = store.get(KEY, []), i = f.findIndex(s => s.name === S.name); i < 0 ? f.unshift(S) : f[i] = S; say(store.set(KEY, f.slice(0, 40)) ? `Saved ${S.name}.` : 'This browser would not save it. Copy the code instead.'); fleet(); };
-$('saved').onclick = e => { const f = store.get(KEY, []), { i, x } = e.target.dataset; if (i) { load(f[i]); $('fleet').close(); } if (x) { f.splice(x, 1); store.set(KEY, f); fleet(); } };
+$('saved').onclick = e => { const f = store.get(KEY, []), { i, x } = e.target.dataset; if (i) { if (tour) endTour(); load(f[i]); $('fleet').close(); } if (x) { f.splice(x, 1); store.set(KEY, f); fleet(); } };
 $('copycode').onclick = async () => { $('code').value = encode(S); try { await navigator.clipboard.writeText($('code').value); say('Copied.'); } catch { $('code').select(); say('Select the code above and copy it.'); } };
-$('loadcode').onclick = () => { try { load(decode($('code').value)); $('fleet').close(); } catch { say('That code does not look right. Copy the whole thing.'); } };
+$('loadcode').onclick = () => { try { const d = decode($('code').value); if (tour) endTour(); load(d); $('fleet').close(); } catch { say('That code does not look right. Copy the whole thing.'); } };
 /* claude.ai saves .zip but not .glb, so the model goes out in a plain (uncompressed) zip */
 function zip(name, buf) {
   const d = new Uint8Array(buf), n = new TextEncoder().encode(name), le = (v, b) => Array.from({ length: b }, (_, i) => v >>> 8 * i & 255);
@@ -391,11 +409,11 @@ function makeGLB() { const g = new THREE.Group(); g.name = S.name; for (const o 
   const save = async (ext, data) => { try { await dl.save({ filename: `${file()}.${ext}`, data }); say('Saved.'); } catch (e) { say(e?.code === 'declined' ? 'Not saved.' : 'This view cannot save files. Try it in a browser on a computer.'); } };
   $('json').onclick = () => save('json', new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' })); $('glb').onclick = async () => { let g; try { g = await makeGLB(); } catch { return say('The model could not be made.'); } save('zip', zip(file() + '.glb', g)); };
 })();
-window.shipyard = { get state() { return S; }, get rest() { return rest; }, get body() { return body; }, get plan() { return plan; }, get sel() { return sel; }, encode: () => encode(S), load }; // for the console
+window.shipyard = { get state() { return S; }, get rest() { return rest; }, get body() { return body; }, get plan() { return plan; }, get sel() { return sel; }, get tour() { return tour; }, encode: () => encode(S), load }; // for the console
 
 /* ---------- start ---------- */
-if (narrow.matches) { document.body.classList.add('folded'); $('more').setAttribute('aria-expanded', innerWidth > 600); }
-let wasW = 0; new ResizeObserver(() => { fit(); const w = $('sheet').clientWidth; if (hull && Math.abs(w - wasW) > 60) setView(view); wasW = w; }).observe($('sheet'));
-const start = d => { if (d?.S) { S = clean(d.S); past = d.past || []; } refresh(); fit(); setView('3d'); wasW = $('sheet').clientWidth; $('loading').remove(); requestAnimationFrame(loop); };
-window.claude?.hot?.snapshot?.(() => ({ S, past: past.slice(-15) })); window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
+if (narrow.matches) document.body.classList.add('folded');
+let wasW = 0, wasH = 0; new ResizeObserver(() => { fit(); const { clientWidth: w, clientHeight: h } = $('sheet'); if (hull && !drag && (Math.abs(w - wasW) > 60 || Math.abs(h - wasH) > 30)) setView(view, true); wasW = w; wasH = h; }).observe($('sheet'));
+const start = d => { if (d?.S) { S = clean(d.S); past = d.past || []; tour = d.tour || null; } refresh(); fit(); setView('3d'); wasW = $('sheet').clientWidth; $('loading').remove(); requestAnimationFrame(loop); if (!d?.S && !store.get(TOUR, 0)) $('hello').showModal(); };
+window.claude?.hot?.snapshot?.(() => ({ S, past: past.slice(-15), tour })); window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
 }
